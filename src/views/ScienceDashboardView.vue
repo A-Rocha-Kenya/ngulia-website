@@ -371,9 +371,11 @@ const filteredRecoveries = computed(() => {
 const filteredCountriesCount = computed(
   () => new Set(filteredRecoveries.value.map((item) => item.recoverCountry).filter(Boolean)).size
 )
+// Recoveries without a known locality stay in the table but are not drawn on the map.
+const mappedRecoveries = computed(() => filteredRecoveries.value.filter(hasCoordinates))
 const groupedRecoveries = computed(() => {
   const groups = new Map()
-  for (const item of filteredRecoveries.value) {
+  for (const item of mappedRecoveries.value) {
     const key = locationKeyForItem(item)
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(item)
@@ -946,6 +948,10 @@ function locationKeyFromCoordinates(longitude, latitude) {
   return `${Number(longitude).toFixed(5)}|${Number(latitude).toFixed(5)}`
 }
 
+function hasCoordinates(item) {
+  return item.coordinateSource !== 'unknown'
+}
+
 function locationKeyForItem(item) {
   return locationKeyFromCoordinates(item.longitude, item.latitude)
 }
@@ -1086,7 +1092,7 @@ function updateSpeciesRangeData() {
 
 function updateMapData() {
   if (!map?.getSource('dashboard-recovery-lines') || !map?.getSource('dashboard-recovery-points')) return
-  const data = buildGeoJson(filteredRecoveries.value)
+  const data = buildGeoJson(mappedRecoveries.value)
   updateSpeciesRangeData()
   setSourceData('dashboard-recovery-lines', EMPTY_RECOVERY_GEOMETRY.lines)
   setSourceData('dashboard-recovery-points', EMPTY_RECOVERY_GEOMETRY.points)
@@ -1140,7 +1146,7 @@ function updateMapData() {
 }
 
 function addMapLayers() {
-  const data = buildGeoJson(filteredRecoveries.value)
+  const data = buildGeoJson(mappedRecoveries.value)
 
   map.addSource('dashboard-species-ranges', { type: 'geojson', data: selectedSpeciesRange.value })
   map.addSource('dashboard-recovery-lines', { type: 'geojson', data: data.lines })
@@ -1338,13 +1344,14 @@ function bindMapInteractions() {
 }
 
 function highlightRecovery(item) {
+  if (!hasCoordinates(item)) return
   hoveredRecoveryId.value = item.id
   hoveredLocationKey.value = locationKeyForItem(item)
   syncActiveLocationState()
 }
 
 function focusRecovery(item) {
-  if (!map) return
+  if (!map || !hasCoordinates(item)) return
   selectedLocationKey.value = locationKeyForItem(item)
   hoveredLocationKey.value = ''
   hoveredRecoveryId.value = ''
